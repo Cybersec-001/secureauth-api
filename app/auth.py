@@ -2,6 +2,7 @@ import secrets
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from .database import get_db
@@ -14,6 +15,11 @@ from .security import (create_access_token, create_refresh_token, hash_password,
                        hash_token, verify_password)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 # Pre-computed bcrypt hash used to equalize login timing: unknown emails
@@ -93,3 +99,23 @@ def logout(body: RefreshRequest, db: Session = Depends(get_db)):
 def me(user: User = Depends(get_current_user)):
     return user
 
+
+@router.post("/change-password", response_model=Message)
+@limiter.limit("5/minute")
+def change_password(
+    request: Request,
+    body: ChangePasswordRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Change the caller's password and sign out every other session."""
+    if not verify_password(body.current_password, user.hashed_password):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")
+    if body.new_password == body.current_password:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must differ from the current one")
+    user.hashed_password = hash_password(body.new_password)
+    db.query(RefreshToken).filter(
+        RefreshToken.user_id == user.id, RefreshToken.revoked.is_(False)
+    ).update({"revoked": True})
+    db.commit()
+    return Message(detail="Password changed")
