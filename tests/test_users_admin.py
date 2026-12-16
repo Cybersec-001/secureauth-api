@@ -79,3 +79,14 @@ def test_demotion_is_allowed_when_another_admin_exists(client):
                      headers=_auth(me))
     assert r.status_code == 200
     assert r.json()["role"] == "user"
+
+
+def test_list_users_keeps_a_stable_order(client):
+    # Without ORDER BY the database is free to return rows in any order.
+    make_admin(client)
+    for email in ["zeta@example.com", "alpha@example.com", "mike@example.com"]:
+        make_user(client, email=email)
+    first = [u["email"] for u in client.get("/users", headers=_admin_auth(client)).json()]
+    second = [u["email"] for u in client.get("/users", headers=_admin_auth(client)).json()]
+    assert first == ["admin@example.com", "zeta@example.com", "alpha@example.com", "mike@example.com"]
+    assert first == second
