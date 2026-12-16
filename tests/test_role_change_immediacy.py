@@ -8,6 +8,7 @@ def _auth(tokens):
 
 def test_demotion_takes_effect_on_the_very_next_request(client):
     make_admin(client, email="admin@example.com")
+    make_admin(client, email="backup-admin@example.com")  # the last active admin cannot be demoted
     tokens = login(client, email="admin@example.com")
     users = client.get("/users", headers=_auth(tokens)).json()
     admin_id = [u for u in users if u["email"] == "admin@example.com"][0]["id"]
