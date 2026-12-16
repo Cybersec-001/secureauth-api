@@ -55,3 +55,27 @@ def test_promote_to_admin_grants_access(client):
     assert r.json()["role"] == "admin"
     promoted = login(client, email="second@example.com")
     assert client.get("/users", headers=_auth(promoted)).status_code == 200
+
+
+def _me(client, tokens):
+    return client.get("/auth/me", headers=_auth(tokens)).json()
+
+
+def test_demoting_the_last_admin_is_refused(client):
+    make_admin(client)
+    me = login(client, email="admin@example.com")
+    r = client.patch(f"/users/{_me(client, me)['id']}/role", json={"role": "user"},
+                     headers=_auth(me))
+    assert r.status_code == 409
+    # still an admin, so the service is not locked out
+    assert client.get("/users", headers=_auth(me)).status_code == 200
+
+
+def test_demotion_is_allowed_when_another_admin_exists(client):
+    make_admin(client)
+    make_admin(client, email="second-admin@example.com")
+    me = login(client, email="admin@example.com")
+    r = client.patch(f"/users/{_me(client, me)['id']}/role", json={"role": "user"},
+                     headers=_auth(me))
+    assert r.status_code == 200
+    assert r.json()["role"] == "user"
