@@ -14,8 +14,8 @@ def list_users(
     db: Session = Depends(get_db),
     _: User = Depends(require_role("admin")),
 ):
-    """Admin only: list every registered user."""
-    return db.query(User).all()
+    """Admin only: list every registered user, oldest first."""
+    return db.query(User).order_by(User.id).all()
 
 
 @router.patch("/{user_id}/role", response_model=UserOut)
