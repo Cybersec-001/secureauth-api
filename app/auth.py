@@ -73,7 +73,8 @@ def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/refresh", response_model=TokenPair)
-def refresh(body: RefreshRequest, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def refresh(request: Request, body: RefreshRequest, db: Session = Depends(get_db)):
     """Rotate: the used refresh token is revoked and a fresh pair is issued."""
     stored = db.query(RefreshToken).filter(
         RefreshToken.token_hash == hash_token(body.refresh_token)
