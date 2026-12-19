@@ -17,6 +17,14 @@ def create_app() -> FastAPI:
 
     app.state.limiter = limiter
 
+    @app.middleware("http")
+    async def no_store_auth_responses(request: Request, call_next):
+        """Token and user responses must not sit in a proxy or browser cache."""
+        response = await call_next(request)
+        if request.url.path.startswith(("/auth", "/users")):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.exception_handler(RateLimitExceeded)
     async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
         return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded. Try again later."})
