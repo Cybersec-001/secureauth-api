@@ -65,3 +65,18 @@ def test_expired_tokens_are_pruned_when_a_new_pair_is_issued(client):
         db.close()
     assert len(rows) == 1  # the stale row is gone, only the fresh one is left
     assert rows[0].expires_at > datetime(2020, 1, 1)
+
+
+def test_replaying_a_used_refresh_token_ends_every_session(client):
+    make_user(client, email="reuse@example.com")
+    first = login(client, email="reuse@example.com")
+    second = login(client, email="reuse@example.com")
+    rotated = client.post("/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    assert rotated.status_code == 200
+
+    replay = client.post("/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    assert replay.status_code == 401
+
+    # the replay is treated as a leak: the other session and the rotated pair die too
+    assert client.post("/auth/refresh", json={"refresh_token": second["refresh_token"]}).status_code == 401
+    assert client.post("/auth/refresh", json={"refresh_token": rotated.json()["refresh_token"]}).status_code == 401
