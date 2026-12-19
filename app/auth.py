@@ -39,9 +39,10 @@ def _issue_token_pair(user: User, db: Session) -> TokenPair:
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 @limiter.limit("5/minute")
 def register(request: Request, body: RegisterRequest, db: Session = Depends(get_db)):
-    if db.query(User).filter(User.email == body.email).first():
+    email = body.email.strip().lower()
+    if db.query(User).filter(User.email == email).first():
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
-    user = User(email=body.email, hashed_password=hash_password(body.password))
+    user = User(email=email, hashed_password=hash_password(body.password))
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -51,7 +52,7 @@ def register(request: Request, body: RegisterRequest, db: Session = Depends(get_
 @router.post("/login", response_model=TokenPair)
 @limiter.limit("5/minute")
 def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == body.email).first()
+    user = db.query(User).filter(User.email == body.email.strip().lower()).first()
     if user is None:
         # Burn one verification on a dummy hash so this path takes the
         # same time as a real password check, then fail identically.
