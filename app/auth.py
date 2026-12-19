@@ -29,6 +29,13 @@ _DUMMY_HASH = hash_password(secrets.token_urlsafe(16))
 
 
 def _issue_token_pair(user: User, db: Session) -> TokenPair:
+    # Housekeeping: rows for tokens that have already expired can never be
+    # used again, so drop this user's before adding another.
+    db.query(RefreshToken).filter(
+        RefreshToken.user_id == user.id,
+        # The column is timezone-naive (SQLite drops the offset), so compare in UTC without one.
+        RefreshToken.expires_at < datetime.now(timezone.utc).replace(tzinfo=None),
+    ).delete()
     access = create_access_token(user.id, user.role)
     refresh, expires_at = create_refresh_token(user.id)
     db.add(RefreshToken(user_id=user.id, token_hash=hash_token(refresh), expires_at=expires_at))
