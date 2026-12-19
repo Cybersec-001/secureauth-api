@@ -81,10 +81,18 @@ def refresh(body: RefreshRequest, db: Session = Depends(get_db)):
     if stored is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Unknown refresh token")
     if stored.revoked:
+        if stored.rotated:
+            # A rotated token came back: treat it as leaked and end every session
+            # this account still has, so the thief and the owner both re-authenticate.
+            db.query(RefreshToken).filter(
+                RefreshToken.user_id == stored.user_id, RefreshToken.revoked.is_(False)
+            ).update({"revoked": True})
+            db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token already used or revoked")
     if stored.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token expired")
     stored.revoked = True  # rotation: one refresh token is usable exactly once
+    stored.rotated = True
     user = db.get(User, stored.user_id)
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User not found or deactivated")
