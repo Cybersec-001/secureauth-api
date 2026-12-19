@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    ENVIRONMENT: str = "development"
+
+    def model_post_init(self, __context) -> None:
+        # Shipping the dev key would let anyone mint tokens, so refuse to start.
+        if self.ENVIRONMENT == "production" and self.SECRET_KEY == "dev-only-insecure-key-change-me":
+            raise ValueError("SECRET_KEY must be set to a real secret when ENVIRONMENT is production")
 
 
 settings = Settings()
