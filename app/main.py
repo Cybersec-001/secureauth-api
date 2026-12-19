@@ -4,6 +4,7 @@ from slowapi.errors import RateLimitExceeded
 
 from .auth import router as auth_router
 from .database import Base, engine
+from .migrate import run_migrations
 from .ratelimit import limiter
 from .users import router as users_router
 
@@ -30,6 +31,7 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded. Try again later."})
 
     Base.metadata.create_all(bind=engine)
+    run_migrations(engine)
 
     app.include_router(auth_router)
     app.include_router(users_router)
