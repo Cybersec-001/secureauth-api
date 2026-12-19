@@ -90,3 +90,21 @@ def test_list_users_keeps_a_stable_order(client):
     second = [u["email"] for u in client.get("/users", headers=_admin_auth(client)).json()]
     assert first == ["admin@example.com", "zeta@example.com", "alpha@example.com", "mike@example.com"]
     assert first == second
+
+
+def test_user_list_is_paged(client):
+    make_admin(client)
+    for i in range(4):
+        make_user(client, email=f"paged{i}@example.com")
+    headers = _admin_auth(client)
+
+    first = client.get("/users", params={"limit": 2}, headers=headers)
+    assert first.status_code == 200
+    assert [u["email"] for u in first.json()] == ["admin@example.com", "paged0@example.com"]
+
+    second = client.get("/users", params={"limit": 2, "offset": 2}, headers=headers)
+    assert [u["email"] for u in second.json()] == ["paged1@example.com", "paged2@example.com"]
+
+    # an oversized page is rejected rather than silently capped
+    assert client.get("/users", params={"limit": 501}, headers=headers).status_code == 422
+    assert client.get("/users", params={"offset": -1}, headers=headers).status_code == 422
