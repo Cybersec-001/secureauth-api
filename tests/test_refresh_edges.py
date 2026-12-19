@@ -80,3 +80,13 @@ def test_replaying_a_used_refresh_token_ends_every_session(client):
     # the replay is treated as a leak: the other session and the rotated pair die too
     assert client.post("/auth/refresh", json={"refresh_token": second["refresh_token"]}).status_code == 401
     assert client.post("/auth/refresh", json={"refresh_token": rotated.json()["refresh_token"]}).status_code == 401
+
+
+def test_refresh_is_rate_limited(client):
+    make_user(client, email="throttle@example.com")
+    tokens = login(client, email="throttle@example.com")
+    # the first refresh rotates the token, the rest are refused for their token value
+    codes = [client.post("/auth/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code
+             for _ in range(11)]
+    assert 429 in codes
+    assert codes[-1] == 429
