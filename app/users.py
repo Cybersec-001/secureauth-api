@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from .database import get_db
@@ -11,11 +11,13 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 @router.get("", response_model=list[UserOut])
 def list_users(
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     _: User = Depends(require_role("admin")),
 ):
-    """Admin only: list every registered user, oldest first."""
-    return db.query(User).order_by(User.id).all()
+    """Admin only: one page of registered users, oldest first."""
+    return db.query(User).order_by(User.id).offset(offset).limit(limit).all()
 
 
 @router.patch("/{user_id}/role", response_model=UserOut)
