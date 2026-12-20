@@ -14,6 +14,8 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(20), default="user", nullable=False)  # "user" or "admin"
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Set on every password change; access tokens issued before it are refused.
+    password_changed_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
     )
