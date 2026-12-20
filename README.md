@@ -10,7 +10,7 @@ A production-style authentication API built with **FastAPI** and **PostgreSQL**:
 - **Role-based access control** - `user` and `admin` roles, enforced by a dependency (`require_role`)
 - **Rate limiting** - IP-based via slowapi; strict limits on `/auth/register` and `/auth/login`
 - **Health check** at `/health`
-- **Tests**: 12 pytest cases covering auth, rotation, revocation, RBAC and rate limiting
+- **Tests**: a pytest suite covering auth, rotation, revocation, RBAC and rate limiting
 
 ## Tech stack
 
@@ -72,7 +72,7 @@ pip install -r requirements.txt
 pytest
 ```
 
-12 tests: registration validation, login, token flow, rotation, revocation, RBAC (user blocked from admin routes, admin allowed), and the login rate limit (6th request in a minute -> 429).
+The suite covers registration validation, login, token flow, rotation, revocation, RBAC (user blocked from admin routes, admin allowed), the login rate limit (6th request in a minute -> 429), and the upgrade path for a database created by an earlier version. Run `pytest` to see the current count rather than reading a number here.
 
 ## Project structure
 
