@@ -31,6 +31,22 @@ def add_rotated_column(engine: Engine) -> bool:
     return True
 
 
+def add_password_changed_column(engine: Engine) -> bool:
+    """Add users.password_changed_at for databases created before it existed.
+
+    Existing accounts start with NULL, which means "no password change seen
+    yet", so their current access tokens keep working until they expire.
+    """
+    inspector = inspect(engine)
+    if "users" not in inspector.get_table_names():
+        return False
+    if "password_changed_at" in {column["name"] for column in inspector.get_columns("users")}:
+        return False
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE users ADD COLUMN password_changed_at DATETIME"))
+    return True
+
+
 def normalize_emails(engine: Engine) -> int:
     """Lowercase stored addresses, refusing to merge rows that collide.
 
@@ -68,5 +84,6 @@ def run_migrations(engine: Engine) -> dict:
     """Apply every upgrade this version knows about."""
     return {
         "rotated_column_added": add_rotated_column(engine),
+        "password_changed_column_added": add_password_changed_column(engine),
         "emails_normalized": normalize_emails(engine),
     }
