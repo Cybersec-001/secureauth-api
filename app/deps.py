@@ -1,3 +1,5 @@
+from datetime import timezone
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
@@ -26,6 +28,13 @@ def get_current_user(
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User not found or deactivated")
+    # A password change ends access tokens minted before it. Seconds are the
+    # finest granularity an access token records, so one issued in the same
+    # second as the change survives until it expires.
+    if user.password_changed_at is not None:
+        changed_at = int(user.password_changed_at.replace(tzinfo=timezone.utc).timestamp())
+        if int(payload.get("iat", 0)) < changed_at:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
     return user
 
 
