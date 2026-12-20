@@ -131,6 +131,7 @@ def change_password(
     if body.new_password == body.current_password:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must differ from the current one")
     user.hashed_password = hash_password(body.new_password)
+    user.password_changed_at = datetime.now(timezone.utc)
     db.query(RefreshToken).filter(
         RefreshToken.user_id == user.id, RefreshToken.revoked.is_(False)
     ).update({"revoked": True})
