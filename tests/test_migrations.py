@@ -9,7 +9,8 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from app.database import SessionLocal, engine
-from app.migrate import MigrationError, add_rotated_column, normalize_emails, run_migrations
+from app.migrate import (MigrationError, add_password_changed_column, add_rotated_column,
+                         normalize_emails, run_migrations)
 from app.models import User
 from app.security import hash_password
 
@@ -56,6 +57,16 @@ def insert_user(engine, email, password=PW):
         )
 
 
+def test_password_changed_column_is_added_once(legacy_db):
+    assert add_password_changed_column(legacy_db) is True
+    assert add_password_changed_column(legacy_db) is False
+    with legacy_db.begin() as conn:
+        conn.execute(text("INSERT INTO users (email, hashed_password, role, is_active, created_at) "
+                          "VALUES ('old@example.com', 'x', 'user', 1, '2026-01-01 00:00:00')"))
+        value = conn.execute(text("SELECT password_changed_at FROM users WHERE email = 'old@example.com'")).scalar()
+    assert value is None  # existing accounts keep their current tokens
+
+
 def test_rotated_column_is_added_once(legacy_db):
     assert add_rotated_column(legacy_db) is True
     assert add_rotated_column(legacy_db) is False  # idempotent
@@ -96,4 +107,5 @@ def test_colliding_legacy_rows_stop_the_migration(legacy_db):
 def test_upgrade_is_a_no_op_on_an_already_current_database(client):
     result = run_migrations(engine)
     assert result["rotated_column_added"] is False
+    assert result["password_changed_column_added"] is False
     assert result["emails_normalized"] == 0
