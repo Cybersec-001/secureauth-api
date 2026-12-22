@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
+from sqlalchemy import text
 
 from .auth import router as auth_router
 from .database import Base, engine
@@ -38,7 +39,13 @@ def create_app() -> FastAPI:
 
     @app.get("/health")
     def health():
-        return {"status": "ok"}
+        """Liveness plus a one-row database round trip, so a dead database is not reported healthy."""
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+        except Exception:
+            return JSONResponse(status_code=503, content={"status": "unavailable", "database": "unreachable"})
+        return {"status": "ok", "database": "ok"}
 
     return app
 
