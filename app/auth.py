@@ -47,6 +47,8 @@ def _issue_token_pair(user: User, db: Session) -> TokenPair:
 @limiter.limit("5/minute")
 def register(request: Request, body: RegisterRequest, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
+    if body.password.strip().lower() == email:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Password must not be the email address")
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
     user = User(email=email, hashed_password=hash_password(body.password))
@@ -130,6 +132,8 @@ def change_password(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")
     if body.new_password == body.current_password:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must differ from the current one")
+    if body.new_password.strip().lower() == user.email.strip().lower():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Password must not be the email address")
     user.hashed_password = hash_password(body.new_password)
     user.password_changed_at = datetime.now(timezone.utc)
     db.query(RefreshToken).filter(
