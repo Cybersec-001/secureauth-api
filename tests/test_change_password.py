@@ -1,4 +1,6 @@
 """POST /auth/change-password: verification, validation and session revocation."""
+import time
+
 from tests.conftest import login, make_user
 
 
@@ -55,3 +57,22 @@ def test_change_password_revokes_all_refresh_tokens(client):
     for tokens in (first, second):
         r = client.post("/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
         assert r.status_code == 401
+
+
+def test_change_password_returns_a_working_token_pair(client):
+    make_user(client)
+    tokens = login(client)
+    time.sleep(1.1)  # an access token records whole seconds
+    resp = _change(client, tokens)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["access_token"] and body["refresh_token"]
+
+    # the pair from the response works, and the pre-change token does not
+    me = client.get("/auth/me", headers={"Authorization": f"Bearer {body['access_token']}"})
+    assert me.status_code == 200
+    old = client.get("/auth/me", headers={"Authorization": f"Bearer {tokens['access_token']}"})
+    assert old.status_code == 401
+
+    rotated = client.post("/auth/refresh", json={"refresh_token": body["refresh_token"]})
+    assert rotated.status_code == 200
