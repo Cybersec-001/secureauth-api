@@ -119,7 +119,7 @@ def me(user: User = Depends(get_current_user)):
     return user
 
 
-@router.post("/change-password", response_model=Message)
+@router.post("/change-password", response_model=TokenPair)
 @limiter.limit("5/minute")
 def change_password(
     request: Request,
@@ -140,4 +140,6 @@ def change_password(
         RefreshToken.user_id == user.id, RefreshToken.revoked.is_(False)
     ).update({"revoked": True})
     db.commit()
-    return Message(detail="Password changed")
+    # Every older token is dead now, including the caller's, so hand back a
+    # fresh pair instead of making the person sign in again on this device.
+    return _issue_token_pair(user, db)
