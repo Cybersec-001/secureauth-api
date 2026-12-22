@@ -35,3 +35,18 @@ def test_an_unknown_role_is_rejected(client):
     make_admin(client)
     resp = client.get("/users", params={"role": "superuser"}, headers=_admin_headers(client))
     assert resp.status_code == 422
+
+
+def test_the_total_count_header_ignores_paging(client):
+    make_admin(client)
+    for i in range(3):
+        make_user(client, email=f"counted{i}@example.com")
+    headers = _admin_headers(client)
+
+    page = client.get("/users", params={"limit": 2}, headers=headers)
+    assert len(page.json()) == 2
+    assert page.headers["x-total-count"] == "4"  # admin plus three
+
+    filtered = client.get("/users", params={"email": "counted", "limit": 1}, headers=headers)
+    assert len(filtered.json()) == 1
+    assert filtered.headers["x-total-count"] == "3"
