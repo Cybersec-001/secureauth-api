@@ -2,7 +2,9 @@ from tests.conftest import login, make_admin, make_user
 
 
 def test_health(client):
-    assert client.get("/health").json() == {"status": "ok"}
+    body = client.get("/health").json()
+    assert body["status"] == "ok"
+    assert body["database"] == "ok"
 
 
 def test_register_and_login(client):
