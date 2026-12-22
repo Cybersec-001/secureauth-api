@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from .database import get_db
@@ -11,6 +11,7 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 @router.get("", response_model=list[UserOut])
 def list_users(
+    response: Response,
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     role: str | None = Query(None, pattern="^(user|admin)$"),
@@ -28,6 +29,8 @@ def list_users(
         query = query.filter(User.role == role)
     if email:
         query = query.filter(User.email.ilike(f"%{email.strip()}%"))
+    # The page is capped, so tell the caller how many rows the filter matched.
+    response.headers["X-Total-Count"] = str(query.count())
     return query.order_by(User.id).offset(offset).limit(limit).all()
 
 
