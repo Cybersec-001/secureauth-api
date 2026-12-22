@@ -1,4 +1,5 @@
 import secrets
+import time
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -20,6 +21,32 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str = Field(min_length=8, max_length=128)
+
+
+# Failed logins per email. The limiter above is per IP; this covers one account
+# being guessed from many addresses.
+LOGIN_MAX_FAILURES = 5
+LOGIN_LOCKOUT_SECONDS = 300
+_login_failures: dict = {}
+
+
+def _login_locked(email: str, now: float | None = None) -> bool:
+    entry = _login_failures.get(email)
+    return bool(entry) and entry[1] > (time.time() if now is None else now)
+
+
+def _record_login_failure(email: str) -> None:
+    now = time.time()
+    entry = _login_failures.get(email)
+    count = (entry[0] if entry else 0) + 1
+    until = 0.0
+    if count >= LOGIN_MAX_FAILURES:
+        until = now + LOGIN_LOCKOUT_SECONDS
+        count = 0
+    _login_failures[email] = (count, until, now)
+    for stale, value in list(_login_failures.items()):
+        if (value[1] and value[1] <= now) or now - value[2] > LOGIN_LOCKOUT_SECONDS:
+            _login_failures.pop(stale, None)
 
 
 # Pre-computed bcrypt hash used to equalize login timing: unknown emails
@@ -61,16 +88,23 @@ def register(request: Request, body: RegisterRequest, db: Session = Depends(get_
 @router.post("/login", response_model=TokenPair)
 @limiter.limit("5/minute")
 def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == body.email.strip().lower()).first()
+    email = body.email.strip().lower()
+    if _login_locked(email):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            "Too many failed attempts for this account. Try again later.")
+    user = db.query(User).filter(User.email == email).first()
     if user is None:
         # Burn one verification on a dummy hash so this path takes the
         # same time as a real password check, then fail identically.
         verify_password(body.password, _DUMMY_HASH)
+        _record_login_failure(email)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
     if not verify_password(body.password, user.hashed_password):
+        _record_login_failure(email)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Account is deactivated")
+    _login_failures.pop(email, None)
     return _issue_token_pair(user, db)
 
 
