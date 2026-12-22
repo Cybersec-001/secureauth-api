@@ -13,11 +13,22 @@ router = APIRouter(prefix="/users", tags=["users"])
 def list_users(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    role: str | None = Query(None, pattern="^(user|admin)$"),
+    email: str | None = Query(None, max_length=255),
     db: Session = Depends(get_db),
     _: User = Depends(require_role("admin")),
 ):
-    """Admin only: one page of registered users, oldest first."""
-    return db.query(User).order_by(User.id).offset(offset).limit(limit).all()
+    """Admin only: one page of registered users, oldest first.
+
+    `role` narrows to one role; `email` matches a case-insensitive substring,
+    which is how an admin finds an account when they only remember part of it.
+    """
+    query = db.query(User)
+    if role is not None:
+        query = query.filter(User.role == role)
+    if email:
+        query = query.filter(User.email.ilike(f"%{email.strip()}%"))
+    return query.order_by(User.id).offset(offset).limit(limit).all()
 
 
 @router.patch("/{user_id}/role", response_model=UserOut)
