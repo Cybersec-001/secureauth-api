@@ -7,6 +7,7 @@ os.environ["SECRET_KEY"] = "test-secret-key"
 import pytest
 from fastapi.testclient import TestClient
 
+from app import auth
 from app.database import Base, engine
 from app.main import create_app
 from app.ratelimit import limiter
@@ -17,6 +18,7 @@ def client():
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     limiter.reset()  # clean rate-limit buckets between tests
+    auth._login_failures.clear()  # and the per-account lockout counters
     with TestClient(create_app()) as c:
         yield c
     Base.metadata.drop_all(bind=engine)
