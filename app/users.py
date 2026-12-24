@@ -28,7 +28,10 @@ def list_users(
     if role is not None:
         query = query.filter(User.role == role)
     if email:
-        query = query.filter(User.email.ilike(f"%{email.strip()}%"))
+        # The address is matched as text, so escape the LIKE wildcards: a search
+        # for "a_b" must not also match "axb", and "%" must match nothing.
+        needle = email.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.filter(User.email.ilike(f"%{needle}%", escape="\\"))
     # The page is capped, so tell the caller how many rows the filter matched.
     response.headers["X-Total-Count"] = str(query.count())
     return query.order_by(User.id).offset(offset).limit(limit).all()
