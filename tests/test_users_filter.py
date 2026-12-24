@@ -50,3 +50,18 @@ def test_the_total_count_header_ignores_paging(client):
     filtered = client.get("/users", params={"email": "counted", "limit": 1}, headers=headers)
     assert len(filtered.json()) == 1
     assert filtered.headers["x-total-count"] == "3"
+
+
+def test_search_treats_wildcards_as_text(client):
+    make_admin(client)
+    make_user(client, email="a_b@example.com")
+    make_user(client, email="axb@example.com")
+    headers = _admin_headers(client)
+
+    # "_" is one character in LIKE, so this used to return both addresses.
+    found = client.get("/users", params={"email": "a_b"}, headers=headers)
+    assert [u["email"] for u in found.json()] == ["a_b@example.com"]
+
+    # "%" is "anything", so this used to return every account.
+    percent = client.get("/users", params={"email": "%"}, headers=headers)
+    assert percent.json() == []
