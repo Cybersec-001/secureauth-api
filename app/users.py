@@ -48,8 +48,9 @@ def update_role(
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    if user.role == "admin" and body.role != "admin":
+    if user.role == "admin" and body.role != "admin" and user.is_active:
         # Demoting the only active admin would leave nobody able to manage users.
+        # An inactive admin is not one of them, so demoting one is always safe.
         admins = db.query(User).filter(User.role == "admin", User.is_active.is_(True)).count()
         if admins <= 1:
             raise HTTPException(status_code=409, detail="Cannot remove the last active admin")
