@@ -108,3 +108,25 @@ def test_user_list_is_paged(client):
     # an oversized page is rejected rather than silently capped
     assert client.get("/users", params={"limit": 501}, headers=headers).status_code == 422
     assert client.get("/users", params={"offset": -1}, headers=headers).status_code == 422
+
+
+def test_an_inactive_admin_can_be_demoted(client):
+    # The guard protects the last *active* admin. An inactive admin is not one
+    # of them, so demoting one must not be refused.
+    from app.database import SessionLocal
+    from app.models import User
+
+    make_admin(client)
+    target = make_user(client, email="dormant@example.com")
+    headers = _admin_auth(client)
+    assert client.patch(f"/users/{target['id']}/role", json={"role": "admin"},
+                        headers=headers).status_code == 200
+
+    db = SessionLocal()
+    db.query(User).filter(User.id == target["id"]).update({"is_active": False})
+    db.commit()
+    db.close()
+
+    r = client.patch(f"/users/{target['id']}/role", json={"role": "user"}, headers=headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["role"] == "user"
