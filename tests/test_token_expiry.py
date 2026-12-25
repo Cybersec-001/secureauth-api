@@ -33,3 +33,16 @@ def test_freshly_issued_token_is_accepted(client):
     tokens = login(client)
     r = client.get("/auth/me", headers={"Authorization": f"Bearer {tokens['access_token']}"})
     assert r.status_code == 200
+
+
+def test_a_token_without_an_expiry_is_rejected(client):
+    # Signed with the right key, but no exp: it would never expire, so the
+    # decoder has to refuse it rather than accept it forever.
+    payload = {"sub": "1", "role": "user", "type": "access",
+               "iat": int(datetime.now(timezone.utc).timestamp())}
+    token = jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    assert decode_access_token(token) is None
+
+    make_user(client)
+    r = client.get("/auth/me", headers={"Authorization": "Bearer " + token})
+    assert r.status_code == 401
