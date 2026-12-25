@@ -44,7 +44,12 @@ def hash_token(token: str) -> str:
 
 def decode_access_token(token: str) -> dict | None:
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        payload = jwt.decode(
+            token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM],
+            # Refuse a payload that is missing a claim we rely on. Without this,
+            # a token signed with the right key but no exp never expires.
+            options={"require": ["exp", "iat", "sub"]},
+        )
         if payload.get("type") != "access":
             return None
         return payload
