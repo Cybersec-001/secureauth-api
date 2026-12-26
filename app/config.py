@@ -16,9 +16,12 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
 
     def model_post_init(self, __context) -> None:
-        # Shipping the dev key would let anyone mint tokens, so refuse to start.
-        if self.ENVIRONMENT == "production" and self.SECRET_KEY == "dev-only-insecure-key-change-me":
-            raise ValueError("SECRET_KEY must be set to a real secret when ENVIRONMENT is production")
+        # Shipping the dev key would let anyone mint tokens, so refuse to start
+        # with it anywhere but a local development or test run. "staging" is
+        # not local: a staging box with this key hands out forgeable tokens.
+        if self.SECRET_KEY == "dev-only-insecure-key-change-me" and self.ENVIRONMENT not in ("development", "test"):
+            raise ValueError(
+                "SECRET_KEY must be set to a real secret unless ENVIRONMENT is development or test")
 
 
 settings = Settings()
