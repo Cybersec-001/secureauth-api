@@ -74,6 +74,9 @@ def _issue_token_pair(user: User, db: Session) -> TokenPair:
 @limiter.limit("5/minute")
 def register(request: Request, body: RegisterRequest, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
+    if not body.password.strip():
+        # min_length counts the spaces, so a password of spaces would pass it.
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Password must not be only spaces")
     if body.password.strip().lower() == email:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Password must not be the email address")
     if db.query(User).filter(User.email == email).first():
@@ -164,6 +167,8 @@ def change_password(
     """Change the caller's password and sign out every other session."""
     if not verify_password(body.current_password, user.hashed_password):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")
+    if not body.new_password.strip():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must not be only spaces")
     if body.new_password == body.current_password:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must differ from the current one")
     if body.new_password.strip().lower() == user.email.strip().lower():
