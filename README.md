@@ -46,6 +46,7 @@ The API listens on http://127.0.0.1:8000 and uses the bundled PostgreSQL 16 serv
 | POST | `/auth/login` | - | Get an access + refresh token pair (5/min) |
 | POST | `/auth/refresh` | - | Rotate a refresh token, get a new pair |
 | POST | `/auth/logout` | - | Revoke a refresh token |
+| POST | `/auth/change-password` | Bearer | Change the password, end every other session, get a new pair (5/min) |
 | GET | `/auth/me` | Bearer | Current user profile |
 | GET | `/users` | Bearer (admin) | List all users |
 | PATCH | `/users/{id}/role` | Bearer (admin) | Change a user's role |
