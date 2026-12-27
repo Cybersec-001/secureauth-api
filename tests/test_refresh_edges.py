@@ -90,3 +90,17 @@ def test_refresh_is_rate_limited(client):
              for _ in range(11)]
     assert 429 in codes
     assert codes[-1] == 429
+
+
+def test_an_expired_refresh_token_is_dropped(client):
+    # It can never be used again, so the row should not outlive its expiry.
+    make_user(client)
+    tokens = login(client)
+    _set_refresh_expiry("user@example.com", datetime(2020, 1, 1))
+    r = client.post("/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
+    assert r.status_code == 401
+    db = SessionLocal()
+    try:
+        assert db.query(RefreshToken).count() == 0
+    finally:
+        db.close()
