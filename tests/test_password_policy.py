@@ -42,3 +42,29 @@ def test_change_password_rejects_a_new_password_of_spaces(client):
                        json={"current_password": "strongpass123", "new_password": "        "})
     assert resp.status_code == 400
     assert "spaces" in resp.json()["detail"]
+
+
+def test_a_password_longer_than_bcrypt_handles_is_refused(client):
+    # bcrypt raises on anything over 72 bytes, so this used to be a 500.
+    too_long = "a" * 100
+    r = client.post("/auth/register", json={"email": "long@example.com", "password": too_long})
+    assert r.status_code == 400
+    assert "72" in r.json()["detail"]
+
+
+def test_a_long_password_at_login_is_a_401_not_a_crash(client):
+    # passlib's bcrypt backend raises PasswordSizeError past its limit, so a
+    # pasted 5000-character password came back as a 500.
+    make_user(client)
+    r = client.post("/auth/login",
+                    json={"email": "user@example.com", "password": "a" * 5000})
+    assert r.status_code == 401
+
+
+def test_change_password_refuses_a_long_current_password(client):
+    make_user(client)
+    tokens = login(client)
+    r = client.post("/auth/change-password",
+                    headers={"Authorization": f"Bearer {tokens['access_token']}"},
+                    json={"current_password": "a" * 5000, "new_password": "newstrongpass1"})
+    assert r.status_code == 400
