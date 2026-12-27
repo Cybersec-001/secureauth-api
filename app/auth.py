@@ -25,6 +25,15 @@ class ChangePasswordRequest(BaseModel):
 
 # Failed logins per email. The limiter above is per IP; this covers one account
 # being guessed from many addresses.
+# bcrypt hashes at most this many bytes of a password and raises on anything
+# longer, so a pasted long string must be refused before it reaches it.
+MAX_PASSWORD_BYTES = 72
+
+
+def _too_long(password: str) -> bool:
+    return len(password.encode("utf-8")) > MAX_PASSWORD_BYTES
+
+
 LOGIN_MAX_FAILURES = 5
 LOGIN_LOCKOUT_SECONDS = 300
 _login_failures: dict = {}
@@ -74,6 +83,9 @@ def _issue_token_pair(user: User, db: Session) -> TokenPair:
 @limiter.limit("5/minute")
 def register(request: Request, body: RegisterRequest, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
+    if _too_long(body.password):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            f"Password must be at most {MAX_PASSWORD_BYTES} bytes")
     if not body.password.strip():
         # min_length counts the spaces, so a password of spaces would pass it.
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Password must not be only spaces")
@@ -92,6 +104,10 @@ def register(request: Request, body: RegisterRequest, db: Session = Depends(get_
 @limiter.limit("5/minute")
 def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
+    if _too_long(body.password):
+        # Nothing that long can match a stored hash, so fail like a wrong
+        # password instead of letting bcrypt raise.
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
     if _login_locked(email):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Too many failed attempts for this account. Try again later.")
@@ -165,8 +181,14 @@ def change_password(
     db: Session = Depends(get_db),
 ):
     """Change the caller's password and sign out every other session."""
+    if _too_long(body.current_password):
+        # Checked before verify: the bcrypt backend raises past its limit.
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")
     if not verify_password(body.current_password, user.hashed_password):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")
+    if _too_long(body.new_password):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            f"Password must be at most {MAX_PASSWORD_BYTES} bytes")
     if not body.new_password.strip():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must not be only spaces")
     if body.new_password == body.current_password:
