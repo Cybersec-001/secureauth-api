@@ -146,6 +146,10 @@ def refresh(request: Request, body: RefreshRequest, db: Session = Depends(get_db
             db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token already used or revoked")
     if stored.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
+        # The row can never be used again, so drop it instead of keeping it for
+        # the life of the database.
+        db.delete(stored)
+        db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token expired")
     stored.revoked = True  # rotation: one refresh token is usable exactly once
     stored.rotated = True
