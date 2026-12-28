@@ -1,3 +1,5 @@
+import re
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
@@ -8,6 +10,19 @@ from .database import Base, engine
 from .migrate import run_migrations
 from .ratelimit import limiter
 from .users import router as users_router
+
+
+# slowapi reports the limit it hit as text, e.g. "5 per 1 minute".
+_RATE_WINDOW_RE = re.compile(r"per\s+(\d+)\s+(second|minute|hour|day)", re.IGNORECASE)
+_RATE_UNIT_SECONDS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400}
+
+
+def rate_limit_wait_seconds(detail: str) -> int | None:
+    """Seconds covered by the window of a limit string, or None if unreadable."""
+    match = _RATE_WINDOW_RE.search(detail or "")
+    if match is None:
+        return None
+    return int(match.group(1)) * _RATE_UNIT_SECONDS[match.group(2).lower()]
 
 
 def create_app() -> FastAPI:
@@ -29,7 +44,13 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(RateLimitExceeded)
     async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
-        return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded. Try again later."})
+        # Same reason as the account lockout: a 429 that says when the window
+        # ends lets a client back off instead of retrying blind. The wait is the
+        # whole window, which is the longest the caller can need to wait.
+        wait = rate_limit_wait_seconds(str(exc.detail))
+        headers = {"Retry-After": str(wait)} if wait else None
+        return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded. Try again later."},
+                            headers=headers)
 
     Base.metadata.create_all(bind=engine)
     run_migrations(engine)
