@@ -109,8 +109,13 @@ def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
         # password instead of letting bcrypt raise.
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
     if _login_locked(email):
+        # Say when the wait ends, in the body and in Retry-After, so a client
+        # can back off instead of guessing.
+        until = _login_failures[email][1]
+        wait = max(1, int(until - time.time()) + 1)
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            "Too many failed attempts for this account. Try again later.")
+                            f"Too many failed attempts for this account. Try again in {wait} seconds.",
+                            headers={"Retry-After": str(wait)})
     user = db.query(User).filter(User.email == email).first()
     if user is None:
         # Burn one verification on a dummy hash so this path takes the
