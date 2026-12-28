@@ -43,3 +43,14 @@ def test_the_lock_lifts_after_the_window(client):
     count, until, seen = auth._login_failures["user@example.com"]
     auth._login_failures["user@example.com"] = (count, time.time() - 1, seen)
     assert _attempt(client, PW).status_code == 200
+
+
+def test_the_lockout_says_how_long_to_wait(client):
+    # A 429 without Retry-After leaves the client guessing.
+    for _ in range(5):
+        _attempt(client, "wrong-password")
+    locked = _attempt(client, PW)
+    assert locked.status_code == 429
+    header = locked.headers.get("retry-after")
+    assert header is not None and 0 < int(header) <= 300
+    assert "seconds" in locked.json()["detail"]
