@@ -206,6 +206,11 @@ def change_password(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Password must not be the email address")
     user.hashed_password = hash_password(body.new_password)
     user.password_changed_at = datetime.now(timezone.utc)
+    # The guesses that were counting towards a lockout were guesses at a
+    # password that no longer exists, and the caller just proved they own the
+    # account. Clearing the counter lets the new password work immediately
+    # instead of leaving the owner locked out for the rest of the window.
+    _login_failures.pop(user.email.strip().lower(), None)
     db.query(RefreshToken).filter(
         RefreshToken.user_id == user.id, RefreshToken.revoked.is_(False)
     ).update({"revoked": True})
