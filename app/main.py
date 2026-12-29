@@ -35,6 +35,20 @@ def create_app() -> FastAPI:
     app.state.limiter = limiter
 
     @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        """Headers that stop a browser guessing what a response is.
+
+        Without nosniff a browser may treat a JSON body as something else, and
+        without a frame rule the API's own pages can be embedded by another
+        site. Both are cheap to set on every response.
+        """
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
+
+    @app.middleware("http")
     async def no_store_auth_responses(request: Request, call_next):
         """Token and user responses must not sit in a proxy or browser cache."""
         response = await call_next(request)
