@@ -44,6 +44,37 @@ def _login_locked(email: str, now: float | None = None) -> bool:
     return bool(entry) and entry[1] > (time.time() if now is None else now)
 
 
+# A cap on the table itself: the prune above drops addresses nobody has tried
+# for a while, but a burst of distinct addresses keeps every entry fresh, and
+# the table would grow with the attack instead of with the user base.
+LOGIN_MAX_TRACKED = 500
+
+
+def _evict_oldest_login_failures(overflow: int, keep: str = "") -> None:
+    """Drop entries once a burst of distinct addresses fills the table.
+
+    Unlocked addresses go first, least recently tried first. A locked one is
+    given up only when nothing else is left, because forgetting a lockout
+    would hand the guesser their attempts back. `keep` is the attempt being
+    recorded: it is the whole point of the call, so it never makes way.
+    """
+    if overflow <= 0:
+        return
+    unlocked = sorted((item for item in _login_failures.items()
+                       if not item[1][1] and item[0] != keep),
+                      key=lambda item: item[1][2])
+    for address, _entry in unlocked[:overflow]:
+        _login_failures.pop(address, None)
+        overflow -= 1
+    if overflow <= 0:
+        return
+    locked = sorted((item for item in _login_failures.items()
+                     if item[1][1] and item[0] != keep),
+                    key=lambda item: item[1][1])
+    for address, _entry in locked[:overflow]:
+        _login_failures.pop(address, None)
+
+
 def _record_login_failure(email: str) -> None:
     now = time.time()
     entry = _login_failures.get(email)
@@ -56,6 +87,7 @@ def _record_login_failure(email: str) -> None:
     for stale, value in list(_login_failures.items()):
         if (value[1] and value[1] <= now) or now - value[2] > LOGIN_LOCKOUT_SECONDS:
             _login_failures.pop(stale, None)
+    _evict_oldest_login_failures(len(_login_failures) - LOGIN_MAX_TRACKED, keep=email)
 
 
 # Pre-computed bcrypt hash used to equalize login timing: unknown emails
