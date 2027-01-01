@@ -13,6 +13,9 @@ from .users import router as users_router
 
 
 # slowapi reports the limit it hit as text, e.g. "5 per 1 minute".
+# A year, so a browser that has seen the API once stops trying plain http at all.
+HSTS_VALUE = "max-age=31536000; includeSubDomains"
+
 _RATE_WINDOW_RE = re.compile(r"per\s+(\d+)\s+(second|minute|hour|day)", re.IGNORECASE)
 _RATE_UNIT_SECONDS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400}
 
@@ -46,6 +49,13 @@ def create_app() -> FastAPI:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
+        # A browser ignores this over plain http, and a proxy in front of the app
+        # terminates TLS, so the scheme seen here is http unless the proxy says
+        # otherwise. Sending it on plain http would pin a developer's localhost to
+        # https for a year and break every other project on that machine.
+        forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+        if request.url.scheme == "https" or forwarded == "https":
+            response.headers.setdefault("Strict-Transport-Security", HSTS_VALUE)
         return response
 
     @app.middleware("http")
